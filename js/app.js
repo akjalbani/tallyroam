@@ -325,21 +325,23 @@ function listFor() {
   return expenseList(list, empty);
 }
 
-const loading = () => html`<main class="welcome"><div><img src="icon.svg" alt="" width="56" height="56"><h1>Tallyroam</h1><p>${busy === 'offline' ? 'You’re offline. Connect to the internet to open your account on this device.' : 'Loading your expenses.'}</p></div></main>`;
+const credit = html`<footer class="credit">Developed by: A.A Jalbani</footer>`;
+
+const loading = () => html`<main class="welcome"><div><img src="icon.svg" alt="" width="56" height="56"><h1>Tallyroam</h1><p>${busy === 'offline' ? 'You’re offline. Connect to the internet to open your account on this device.' : 'Loading your expenses.'}</p>${credit}</div></main>`;
 
 function welcome() {
   if (cloud && !online) {
     const joining = route().view === 'join';
     return html`<main class="welcome"><div><img src="icon.svg" alt="" width="56" height="56"><h1>Tallyroam</h1><p>${joining ? 'You’ve been invited to a shared group. Sign in to join it.' : 'Split trip and household costs, and always know who owes whom.'}</p>
       <div class="stack"><button class="btn add" data-do="sign-in">Sign in with Google</button>${joining ? '' : html`<button class="btn ghost" data-do="sample">Look around with sample data</button>`}</div>
-      <p class="fine">Only people in a group can see it. Your email address isn’t shown to them.</p></div></main>`;
+      <p class="fine">Only people in a group can see it. Your email address isn’t shown to them.</p>${credit}</div></main>`;
   }
   return html`<main class="welcome"><div><img src="icon.svg" alt="" width="56" height="56"><h1>Tallyroam</h1><p>Split trip and household costs, and always know who owes whom.</p>
     <form data-submit="start"><label>Your name<input id="start-name" value="${online ? cloud.user.displayName?.slice(0, 40) ?? '' : ''}" required maxlength="40" autocomplete="given-name"></label>
     <label>Usual currency<select id="start-currency">${currencyOptions(state.currency)}</select></label>
     <button class="btn add">Start tracking</button>${online ? '' : html`<button type="button" class="btn ghost" data-do="sample">Look around with sample data</button>
     <button type="button" class="btn ghost" data-do="import">Restore a backup</button><input type="file" id="import-file" accept=".json,application/json" hidden>`}</form>
-    <p class="fine">${online ? 'This is the name people in your groups will see.' : 'Everything stays in this browser. There’s no account and nothing is uploaded.'}</p></div></main>`;
+    <p class="fine">${online ? 'This is the name people in your groups will see.' : 'Everything stays in this browser. There’s no account and nothing is uploaded.'}</p>${credit}</div></main>`;
 }
 
 function render() {
@@ -352,7 +354,7 @@ function render() {
       ${link('expenses', icon('list'), 'All expenses', 'desk')}${link('activity', icon('clock'), 'Activity', 'desk')}${link('insights', icon('chart'), 'Insights', 'desk')}${link('preferences', icon('gear'), 'Settings')}</nav>
     <div class="desk side"><h2>Groups <button data-do="edit-group" aria-label="New group">${icon('plus')}</button></h2>${state.groups.map((g) => link(`group-${g.id}`, icon(g.type), g.name))}
       <h2>Friends <button data-do="edit-friend" aria-label="Add friend">${icon('plus')}</button></h2>${friends().map((p) => link(`friend-${p.id}`, icon('person'), p.name))}</div></aside>
-    <main id="main">${screens[view](id)}</main>`;
+    <main id="main">${screens[view](id)}${credit}</main>`;
 }
 
 // ---------- dialogs ----------
