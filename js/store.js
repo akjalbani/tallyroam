@@ -23,6 +23,9 @@ export const store = {
       return false;
     }
   },
+  clear() {
+    try { localStorage.removeItem(KEY); } catch { /* storage is unavailable */ }
+  },
   /** Puts local data aside once it has been copied into an account. */
   retire() {
     localStorage.setItem(`${KEY}.moved`, localStorage.getItem(KEY));

@@ -5,7 +5,7 @@ import {
 import { store } from './store.js';
 import { openCloud } from './cloud.js';
 import { emulators, firebaseConfig } from './config.js';
-import { sampleState } from './sample.js';
+import { hasSample, onlySample, sampleState } from './sample.js';
 import { CATEGORIES, guessCategory, html, icon } from './ui.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -14,7 +14,10 @@ const modal = $('#modal');
 const today = () => ymd(new Date());
 
 const loaded = store.load();
-let state = loaded.state ?? (document.documentElement.dataset.demo === undefined ? emptyState() : sampleState());
+// The sample used to be saved like real data, which left people unable to get back out.
+if (loaded.state && onlySample(loaded.state)) { store.clear(); loaded.state = null; }
+let sampling = !loaded.state && document.documentElement.dataset.demo !== undefined; // looking at the sample, which is never saved
+let state = loaded.state ?? (sampling ? sampleState() : emptyState());
 let draft = null; // the expense or payment being written
 let undo = null; // takes back the last undoable change
 let cloud = null; // set once sign-in is available
@@ -78,7 +81,7 @@ function commit(change, { message, undoable = false } = {}) {
   change();
   const changes = online && diff(before, state);
   undo = !undoable ? null : online ? () => revert(state, changes) : () => { state = before; };
-  const saved = online ? (cloud.save(changes, state), true) : store.save(state);
+  const saved = sampling || (online ? (cloud.save(changes, state), true) : store.save(state));
   render();
   if (!saved) toast('This browser isn’t letting the site save. Export a backup from Settings before you close it.');
   else if (message) toast(message, undoable);
@@ -274,7 +277,7 @@ const screens = {
       ${state.lastBackup ? `Last backup: ${new Date(state.lastBackup).toLocaleDateString(undefined, { dateStyle: 'medium' })}.` : 'You haven’t made a backup yet.'}</p>
       <div class="actions"><button class="btn primary" data-do="export">Download backup</button><button class="btn" data-do="import">Restore backup</button><button class="btn" data-do="csv">Download CSV</button></div>
       <input type="file" id="import-file" accept=".json,application/json" hidden></section>
-    ${online ? '' : html`<section class="panel"><h2>Start over</h2><p>Erases every friend, group and expense in this browser.</p><button class="btn danger" data-do="erase">Erase everything</button></section>`}
+    ${online || sampling ? '' : html`<section class="panel"><h2>Start over</h2><p>Erases every friend, group and expense in this browser.</p><button class="btn danger" data-do="erase">Erase everything</button></section>`}
     <nav class="mobile-links"><a href="#expenses">All expenses</a><a href="#activity">Activity</a><a href="#insights">Insights</a></nav>`,
 };
 
@@ -327,6 +330,9 @@ function listFor() {
 
 const credit = html`<footer class="credit">Developed by: A.A Jalbani</footer>`;
 
+const sampleBar = () => (sampling ? html`<div class="sample-bar"><p><b>You’re looking at sample data.</b> Changes you make here aren’t kept.</p><button class="btn" data-do="exit-sample">Exit sample</button></div>`
+  : !online && hasSample(state) ? html`<div class="sample-bar"><p><b>This browser has sample data mixed with your own entries.</b> Going back to the home page erases both.</p><button class="btn" data-do="erase">Erase and go back</button></div>` : '');
+
 const loading = () => html`<main class="welcome"><div><img src="icon.svg" alt="" width="56" height="56"><h1>Tallyroam</h1><p>${busy === 'offline' ? 'You’re offline. Connect to the internet to open your account on this device.' : 'Loading your expenses.'}</p>${credit}</div></main>`;
 
 function welcome() {
@@ -354,7 +360,7 @@ function render() {
       ${link('expenses', icon('list'), 'All expenses', 'desk')}${link('activity', icon('clock'), 'Activity', 'desk')}${link('insights', icon('chart'), 'Insights', 'desk')}${link('preferences', icon('gear'), 'Settings')}</nav>
     <div class="desk side"><h2>Groups <button data-do="edit-group" aria-label="New group">${icon('plus')}</button></h2>${state.groups.map((g) => link(`group-${g.id}`, icon(g.type), g.name))}
       <h2>Friends <button data-do="edit-friend" aria-label="Add friend">${icon('plus')}</button></h2>${friends().map((p) => link(`friend-${p.id}`, icon('person'), p.name))}</div></aside>
-    <main id="main">${screens[view](id)}${credit}</main>`;
+    <main id="main">${sampleBar()}${screens[view](id)}${credit}</main>`;
 }
 
 // ---------- dialogs ----------
@@ -667,7 +673,7 @@ async function importFile(input) {
   if (!file) return;
   try {
     const data = validate(JSON.parse(await file.text()));
-    const replace = () => { closeModal(); commit(() => { state = { ...data, ready: true }; addRepeats(); }, { message: 'Backup restored', undoable: true }); location.hash = 'home'; };
+    const replace = () => { const real = !sampling; sampling = false; closeModal(); commit(() => { state = { ...data, ready: true }; addRepeats(); }, { message: 'Backup restored', undoable: real }); location.hash = 'home'; };
     if (online) {
       ask('Add this backup?', `It has ${data.expenses.length} expenses and ${data.groups.length} groups. They’re added to your account as new groups, next to what’s there now.`, 'Add to my account', () => { closeModal(); addToAccount(data, 'Backup added'); });
     } else if (!state.ready) replace();
@@ -717,6 +723,8 @@ async function openInvite() {
 }
 
 function enter() {
+  sampling = false;
+  undo = null;
   online = true;
   busy = true;
   render();
@@ -776,7 +784,8 @@ const actions = {
   confirm: () => confirmed?.(),
   undo() { if (undo) { const back = undo; commit(back, { message: 'Undone' }); } },
   tab(b) { groupTab = b.dataset.tab; render(); },
-  sample() { commit(() => { state = sampleState(); }); location.hash = 'home'; },
+  sample() { sampling = true; undo = null; state = sampleState(); location.hash = 'home'; render(); scrollTo(0, 0); },
+  'exit-sample'() { sampling = false; undo = null; state = emptyState(); location.hash = 'home'; render(); scrollTo(0, 0); },
   'add-expense': (b) => startExpense({ groupId: b.dataset.group, friendId: b.dataset.friend }),
   'open-expense': (b) => showExpense(b.dataset.id),
   'edit-expense': (b) => startExpense({ id: b.dataset.id }),
@@ -936,7 +945,7 @@ addEventListener('hashchange', () => {
   scrollTo(0, 0);
 });
 
-store.subscribe((next) => { if (online) return; state = next; undo = null; render(); });
+store.subscribe((next) => { if (online || sampling) return; state = next; undo = null; render(); });
 
 // ---------- start ----------
 if (!busy && state.ready && addRepeats().length) store.save(state);

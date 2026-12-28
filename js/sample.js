@@ -36,3 +36,13 @@ export function sampleState(name = 'Akhtar') {
   add(3, null, 'Concert tickets', 'fun', 8800, 'anee', ['me', 'anee']);
   return s;
 }
+
+export const hasSample = (state) => state.expenses.some((e) => /^sample\d+$/.test(e.id));
+
+/** True when saved data is the sample and nothing the person added. Its Internet bill repeats by itself. */
+export function onlySample(state) {
+  const groups = ['lisbon', 'melbourne', 'flat'];
+  const people = ['me', 'maya', 'tom', 'lena', 'anee', 'ali', 'yomi'];
+  return hasSample(state) && state.groups.every((g) => groups.includes(g.id)) && state.people.every((p) => people.includes(p.id))
+    && state.expenses.every((e) => /^sample\d+$/.test(e.id) || (e.groupId === 'flat' && e.description === 'Internet'));
+}
