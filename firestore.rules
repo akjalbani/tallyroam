@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function groupPath(gid) { return /databases/$(database)/documents/groups/$(gid); }
+
+    // Your profile and your ungrouped expenses: nobody else can read them.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+      match /expenses/{id} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
+    match /groups/{gid} {
+      function inside(data) { return request.auth.uid in data.uids; }
+      function valid(data) {
+        return data.name is string && data.name.size() > 0 && data.name.size() <= 60
+          && data.uids is list && data.uids.size() <= 50
+          && data.members is list && data.members.size() <= 100
+          && data.people is map && data.people.size() <= 200;
+      }
+      // Someone holding a current invite code may add themselves and change nothing else.
+      function joining() {
+        let old = resource.data;
+        let new = request.resource.data;
+        let me = request.auth.uid;
+        let pid = new.joinPid;
+        let invite = /databases/$(database)/documents/invites/$(new.joinCode);
+        return exists(invite) && get(invite).data.gid == gid
+          && old.get('deleted', false) == false
+          && !(me in old.uids) && new.uids == old.uids.concat([me])
+          && new.diff(old).affectedKeys().hasOnly(['uids', 'people', 'members', 'joinCode', 'joinPid'])
+          && new.people.diff(old.people).affectedKeys().hasOnly([pid])
+          && new.people[pid].keys().hasOnly(['name', 'uid'])
+          && new.people[pid].uid == me
+          && new.people[pid].name is string && new.people[pid].name.size() <= 40
+          && (!(pid in old.people) || old.people[pid].get('uid', null) == null)
+          && (new.members == old.members || new.members == old.members.concat([pid]));
+      }
+      allow read: if signedIn() && inside(resource.data);
+      allow create: if signedIn() && inside(request.resource.data) && valid(request.resource.data);
+      allow update: if signedIn() && valid(request.resource.data) && (inside(resource.data) || joining());
+
+      match /expenses/{id} {
+        function member() { return signedIn() && request.auth.uid in get(groupPath(gid)).data.uids; }
+        function memberAfter() { return signedIn() && request.auth.uid in getAfter(groupPath(gid)).data.uids; }
+        function sound(data) {
+          return data.amount is int && data.amount > 0
+            && data.description is string && data.description.size() <= 120
+            && data.paid is map && data.shares is map && data.comments is list;
+        }
+        allow read: if member();
+        allow create: if memberAfter() && sound(request.resource.data)
+          && request.resource.data.createdUid == request.auth.uid;
+        allow update: if memberAfter() && sound(request.resource.data)
+          && request.resource.data.createdUid == resource.data.createdUid
+          && (request.resource.data.get('editedUid', null) == request.auth.uid
+            || request.resource.data.get('editedUid', null) == resource.data.get('editedUid', null));
+      }
+    }
+
+    // An invite can be opened by its code but never listed.
+    match /invites/{code} {
+      function memberOf(gid) { return signedIn() && request.auth.uid in getAfter(groupPath(gid)).data.uids; }
+      function wasMemberOf(gid) { return signedIn() && request.auth.uid in get(groupPath(gid)).data.uids; }
+      allow get: if signedIn();
+      allow create: if code.size() >= 20 && memberOf(request.resource.data.gid);
+      allow update: if wasMemberOf(resource.data.gid) && request.resource.data.gid == resource.data.gid;
+      allow delete: if wasMemberOf(resource.data.gid);
+    }
+  }
+}
