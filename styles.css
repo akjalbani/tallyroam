@@ -144,6 +144,9 @@ dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align
 .stack { display: grid; gap: 14px; margin: 26px 0; }
 .welcome input, .welcome select { color: var(--ink); } .fine { font-size: 14px; color: #dfe4ff; }
 
+.sample-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-bottom: 24px; padding: 12px 16px; border-radius: 14px; background: var(--saffron); color: var(--on-saffron); }
+.sample-bar p { flex: 1 1 240px; }
+.sample-bar .btn { background: #fff; border-color: #fff; color: #161a2b; }
 .credit { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
 .welcome .credit { margin-top: 24px; border-color: #ffffff40; color: #dfe4ff; }
 
